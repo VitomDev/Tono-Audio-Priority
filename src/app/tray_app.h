@@ -112,8 +112,6 @@ private:
     // goes back to it, that is still the user's choice.
     std::wstring chosen_;
     std::wstring jumpedTo_;   // Where Windows took the sound on its own
-    std::wstring ownSwitch_;  // The output Tono itself just picked
-    ULONGLONG ownSwitchAt_ = 0;
     std::wstring highlight_;  // A new output waiting to be placed
 
     OutputWatcher watcher_;

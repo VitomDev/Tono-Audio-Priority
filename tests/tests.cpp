@@ -183,6 +183,17 @@ TEST(TheChosenMonitorMayBlink) {
     CHECK(ClassifyChange(L"monitor", L"", true, outputs.TakeJustConnected(L"monitor", 32'500)) == DefaultChange::Choice);
 }
 
+TEST(GoingBackIsAChoiceToo) {
+    // The headset connects and Tono picks it; the user tries the monitor and
+    // goes back. When the headset leaves, the monitor is only a fallback.
+    std::wstring chosen;
+    for (const wchar_t* pick : {L"monitor", L"headset"}) {
+        CHECK(ClassifyChange(pick, chosen, true, false) == DefaultChange::Choice);
+        chosen = pick;
+    }
+    CHECK(ClassifyChange(L"monitor", chosen, false, false) == DefaultChange::Fallback);
+}
+
 TEST(CallsGoBackOnlyAfterTheSameJump) {
     OutputTracker outputs;
     CallsTracker calls;

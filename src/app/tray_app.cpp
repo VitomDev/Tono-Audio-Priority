@@ -291,10 +291,7 @@ void TrayApp::Decide() {
     currentDefault_ = DefaultOutput();
     const bool communications = settings_.communications && DefaultCommunicationsOutput() != choice.id;
     if (currentDefault_ != choice.id || communications) {
-        ownSwitch_ = choice.id;
-        ownSwitchAt_ = GetTickCount64();
         if (!SetDefaultOutput(choice.id, settings_.communications)) {
-            ownSwitch_.clear();
             Notify(L"Tono could not switch to " + NameOf(choice.id) + L". Your output was left as it was.");
             return;
         }
@@ -358,8 +355,8 @@ void TrayApp::OnDefaultChanged() {
     }
     const std::wstring previous = currentDefault_;
     currentDefault_ = now;
-    const bool ours = now == ownSwitch_ && tick - ownSwitchAt_ < 10000;
-    if (!ours && (!previous.empty() || now == chosen_)) {
+    // Not Tono: its own switches are already in currentDefault_.
+    if (!previous.empty() || now == chosen_) {
         // Someone else picked an output: the user, a game, SteamVR. If the one
         // in use is still fine, that choice wins over a decision still waiting.
         // If it went away, Windows only fell back to something, and if the new
@@ -383,8 +380,6 @@ void TrayApp::OnDefaultChanged() {
             jumpedTo_ = now;
             ScheduleDecision(kSettleMs);
         }
-    } else if (ours) {
-        intended_ = now;
     }
     UpdateTray();
     RefreshPanel();
