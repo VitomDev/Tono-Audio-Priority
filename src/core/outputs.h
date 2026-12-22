@@ -16,15 +16,23 @@ namespace tono {
 class OutputTracker {
 public:
     // Windows switches to a new output right after it connects, or not at all.
-    static constexpr uint64_t kJustConnectedMs = 5000;
+    // Longer would take a quick choice of the user for it.
+    static constexpr uint64_t kJustConnectedMs = 1000;
 
     // True when an output turned on or off since the last call. The first
     // call only learns what there is.
     bool Update(const std::vector<EndpointInfo>& endpoints, uint64_t nowMs);
 
+    // Every output went away for a moment and came back: Windows starts over
+    // choosing one, as if they had all just connected.
+    void Reconnected(uint64_t nowMs);
+
     // True once for each output that has just connected: Windows jumps to it
     // once, so a second change to the same output is somebody's choice.
     bool TakeJustConnected(const std::wstring& id, uint64_t nowMs);
+
+    // The same question without using up the answer.
+    bool IsJustConnected(const std::wstring& id, uint64_t nowMs) const;
 
     // A decision was taken, by Tono or by the user: from here on every change
     // of the default output is a choice.
@@ -33,7 +41,11 @@ public:
 private:
     bool known_ = false;
     std::set<std::wstring> active_;
-    std::map<std::wstring, uint64_t> connected_;  // When each one turned on
+    struct Connection {
+        uint64_t at = 0;
+        bool taken = false;
+    };
+    std::map<std::wstring, Connection> connected_;
 };
 
 }  // namespace tono

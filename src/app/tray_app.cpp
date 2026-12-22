@@ -204,8 +204,22 @@ std::wstring TrayApp::NameOf(const std::wstring& id) const {
 }
 
 bool TrayApp::RefreshOutputs(bool announceNew, bool settled) {
-    endpoints_ = EnumerateOutputs();
-    const bool changed = outputs_.Update(endpoints_, GetTickCount64());
+    std::vector<EndpointInfo> found = EnumerateOutputs();
+    if (found.empty() && !endpoints_.empty() && !(settled && listEmptied_)) {
+        // More likely the audio service restarting than every output gone: look
+        // again in a moment before believing it.
+        listEmptied_ = true;
+        SetTimer(window_, kSettledTimer, kSettleMs, nullptr);
+        return false;
+    }
+    endpoints_ = std::move(found);
+    bool changed = outputs_.Update(endpoints_, GetTickCount64());
+    // Everything is back, but the sound may not be where it was.
+    if (listEmptied_) {
+        outputs_.Reconnected(GetTickCount64());
+        if (DefaultOutput() != intended_) changed = true;
+        listEmptied_ = false;
+    }
     const std::vector<DeviceEntry> before = settings_.devices;
     const bool firstList = !settings_.configured;
     const auto [added, unsure] = MergeEndpoints(settings_.devices, endpoints_, settled);
@@ -261,8 +275,9 @@ void TrayApp::ScheduleDecision(UINT delayMs) {
 void TrayApp::Decide() {
     KillTimer(window_, kDecideTimer);
     if (exiting_) return;
-    if (RefreshOutputs(ready_, true)) {
-        ScheduleDecision(kSettleMs);  // Still changing
+    if (RefreshOutputs(ready_, true) || listEmptied_) {
+        // Still changing, or the audio service is restarting.
+        ScheduleDecision(kSettleMs);
         return;
     }
     outputs_.Settle();
@@ -283,6 +298,8 @@ void TrayApp::Decide() {
         }
         currentDefault_ = choice.id;
     }
+    // The list rules again over a choice that could have been kept.
+    if (chosen_ != choice.id && IsOutputActive(chosen_)) chosen_.clear();
     // Also when Windows' own fallback happened to be the right one: the user
     // still wants to know where the sound went.
     if (choice.id != intended_) {
@@ -320,26 +337,39 @@ void TrayApp::ShowToast(const wchar_t* icon, const std::wstring& title, const st
 void TrayApp::OnDefaultChanged() {
     // This notification can come before the one about the output that caused it.
     if (RefreshOutputs(true)) ScheduleDecision(kSettleMs);
+    const ULONGLONG tick = GetTickCount64();
     const std::wstring now = DefaultOutput();
-    if (now == currentDefault_) return;
+    if (now == currentDefault_) {
+        // The chosen one blinked so fast that nothing else was noticed.
+        if (!now.empty() && now == chosen_ && outputs_.TakeJustConnected(now, tick)) {
+            KillTimer(window_, kDecideTimer);
+            outputs_.Settle();
+        }
+        return;
+    }
     const std::wstring previous = currentDefault_;
     currentDefault_ = now;
-    const bool ours = now == ownSwitch_ && GetTickCount64() - ownSwitchAt_ < 10000;
-    if (!ours && !previous.empty()) {
+    const bool ours = now == ownSwitch_ && tick - ownSwitchAt_ < 10000;
+    const bool returned = !ours && !now.empty() && now == chosen_;
+    if (returned || (!ours && !previous.empty())) {
         // Someone else picked an output: the user, a game, SteamVR. If the one
         // in use is still fine, that choice wins over a decision still waiting.
         // If it went away, Windows only fell back to something, and if the new
-        // one has just connected, Windows jumped to it: Tono decides.
-        const bool jumped = outputs_.TakeJustConnected(now, GetTickCount64());
+        // one has just connected, Windows jumped to it: Tono decides. Unless
+        // it is the one the user had chosen, back again.
+        const bool jumped = outputs_.TakeJustConnected(now, tick);
         const DeviceEntry* entry = nullptr;
         for (const DeviceEntry& candidate : settings_.devices) {
             if (candidate.id == previous) entry = &candidate;
         }
         const bool stillUsable = IsOutputActive(previous) && (!entry || AvailabilityOf(*entry) != Availability::No);
-        if (stillUsable && !jumped) {
+        if (returned || (stillUsable && !jumped)) {
             KillTimer(window_, kDecideTimer);
             outputs_.Settle();
             intended_ = now;
+            chosen_ = now;
+        } else if (jumped) {
+            ScheduleDecision(kSettleMs);
         }
     } else if (ours) {
         intended_ = now;

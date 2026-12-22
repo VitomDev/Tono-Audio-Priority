@@ -100,12 +100,16 @@ private:
     Settings settings_;
     std::vector<EndpointInfo> endpoints_;
     OutputTracker outputs_;
+    bool listEmptied_ = false;  // No output at all was found the last time
     std::map<uint32_t, HeadsetState> headsetStates_;  // Last definite answer per VID:PID
     std::vector<HeadsetReading> lastReadings_;
     std::wstring currentDefault_;
     // The output meant to be in use: Tono's pick or the user's, not the
     // fallback Windows jumps to when it goes away. Toasts name it.
     std::wstring intended_;
+    // The output the user picked by hand. It may blink or sleep: when Windows
+    // goes back to it, that is still the user's choice.
+    std::wstring chosen_;
     std::wstring ownSwitch_;  // The output Tono itself just picked
     ULONGLONG ownSwitchAt_ = 0;
     std::wstring highlight_;  // A new output waiting to be placed

@@ -10,7 +10,7 @@ bool OutputTracker::Update(const std::vector<EndpointInfo>& endpoints, uint64_t 
     const bool changed = known_ && active != active_;
     if (changed) {
         for (const std::wstring& id : active) {
-            if (!active_.contains(id)) connected_[id] = nowMs;
+            if (!active_.contains(id)) connected_[id] = {nowMs};
         }
     }
     known_ = true;
@@ -18,12 +18,20 @@ bool OutputTracker::Update(const std::vector<EndpointInfo>& endpoints, uint64_t 
     return changed;
 }
 
+void OutputTracker::Reconnected(uint64_t nowMs) {
+    for (const std::wstring& id : active_) connected_[id] = {nowMs};
+}
+
 bool OutputTracker::TakeJustConnected(const std::wstring& id, uint64_t nowMs) {
     const auto it = connected_.find(id);
-    if (it == connected_.end()) return false;
-    const bool recent = nowMs - it->second <= kJustConnectedMs;
-    connected_.erase(it);
-    return recent;
+    if (it == connected_.end() || it->second.taken) return false;
+    it->second.taken = true;
+    return IsJustConnected(id, nowMs);
+}
+
+bool OutputTracker::IsJustConnected(const std::wstring& id, uint64_t nowMs) const {
+    const auto it = connected_.find(id);
+    return it != connected_.end() && nowMs - it->second.at <= kJustConnectedMs;
 }
 
 }  // namespace tono
