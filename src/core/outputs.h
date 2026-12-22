@@ -48,4 +48,22 @@ private:
     std::map<std::wstring, Connection> connected_;
 };
 
+// Remembers where calls were before Windows took them to an output that has
+// just connected, to put them back if Tono undoes that jump. A move at any
+// other time is somebody's choice and forgets it.
+class CallsTracker {
+public:
+    // `calls` is the default communications output now.
+    void Update(const std::wstring& calls, const OutputTracker& outputs, uint64_t nowMs);
+
+    // Where calls belong once the sound leaves `jumpedTo`; empty: leave them.
+    std::wstring Before(const std::wstring& jumpedTo) const { return !jumpedTo.empty() && calls_ == jumpedTo ? before_ : L""; }
+
+    void Forget() { before_.clear(); }
+
+private:
+    std::wstring calls_;
+    std::wstring before_;
+};
+
 }  // namespace tono

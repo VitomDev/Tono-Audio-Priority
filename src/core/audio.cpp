@@ -152,6 +152,13 @@ bool SetDefaultOutput(const std::wstring& id, bool communications) {
     return ok;
 }
 
+bool SetCommunicationsOutput(const std::wstring& id) {
+    if (id.empty() || !IsOutputActive(id)) return false;
+    Com<IPolicyConfig> policy;
+    return SUCCEEDED(CoCreateInstance(kPolicyConfigClient, nullptr, CLSCTX_ALL, __uuidof(IPolicyConfig), reinterpret_cast<void**>(&policy))) &&
+           SUCCEEDED(policy->SetDefaultEndpoint(id.c_str(), eCommunications));
+}
+
 // --- Notifications ------------------------------------------------------------------
 
 struct OutputWatcher::Client final : IMMNotificationClient {
@@ -178,7 +185,7 @@ struct OutputWatcher::Client final : IMMNotificationClient {
     HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR) override { return Post(WM_APP_OUTPUTS_CHANGED); }
     HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR) override { return Post(WM_APP_OUTPUTS_CHANGED); }
     HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow flow, ERole role, LPCWSTR) override {
-        return flow == eRender && role == eConsole ? Post(WM_APP_DEFAULT_CHANGED) : S_OK;
+        return flow == eRender && (role == eConsole || role == eCommunications) ? Post(WM_APP_DEFAULT_CHANGED) : S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnPropertyValueChanged(LPCWSTR, const PROPERTYKEY) override { return S_OK; }
 

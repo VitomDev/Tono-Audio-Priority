@@ -34,4 +34,14 @@ bool OutputTracker::IsJustConnected(const std::wstring& id, uint64_t nowMs) cons
     return it != connected_.end() && nowMs - it->second.at <= kJustConnectedMs;
 }
 
+void CallsTracker::Update(const std::wstring& calls, const OutputTracker& outputs, uint64_t nowMs) {
+    if (calls == calls_) return;
+    if (!outputs.IsJustConnected(calls, nowMs)) {
+        before_.clear();
+    } else if (before_.empty()) {  // Several jumps in a row: from the first one
+        before_ = calls_;
+    }
+    calls_ = calls;
+}
+
 }  // namespace tono

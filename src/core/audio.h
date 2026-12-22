@@ -25,6 +25,9 @@ std::wstring DefaultCommunicationsOutput();
 // can avoid on failure.
 bool SetDefaultOutput(const std::wstring& id, bool communications);
 
+// Only the default for communications.
+bool SetCommunicationsOutput(const std::wstring& id);
+
 // Core Audio notifications, turned into window messages: Core Audio calls
 // from its own threads, so nothing is done there.
 inline constexpr UINT WM_APP_OUTPUTS_CHANGED = WM_APP + 20;

@@ -154,6 +154,7 @@ bool TrayApp::Initialize(HINSTANCE instance, bool startedAtSignIn) {
     currentDefault_ = DefaultOutput();
     intended_ = currentDefault_;
     RefreshOutputs(false);
+    calls_.Update(DefaultCommunicationsOutput(), outputs_, GetTickCount64());
     AddTrayIcon();
 
     if (startedAtSignIn) {
@@ -280,6 +281,7 @@ void TrayApp::Decide() {
         ScheduleDecision(kSettleMs);
         return;
     }
+    calls_.Update(DefaultCommunicationsOutput(), outputs_, GetTickCount64());
     outputs_.Settle();
     if (settings_.paused || !ready_) return;
     const Choice choice = ChooseTarget(settings_.devices, [this](const DeviceEntry& entry) { return AvailabilityOf(entry); });
@@ -298,6 +300,12 @@ void TrayApp::Decide() {
         }
         currentDefault_ = choice.id;
     }
+    if (jumpedTo_ != choice.id && !settings_.communications) {
+        // The jump took calls along: it is undone for them too.
+        if (const std::wstring calls = calls_.Before(jumpedTo_); IsOutputActive(calls)) SetCommunicationsOutput(calls);
+    }
+    calls_.Forget();
+    jumpedTo_.clear();
     // The list rules again over a choice that could have been kept.
     if (chosen_ != choice.id && IsOutputActive(chosen_)) chosen_.clear();
     // Also when Windows' own fallback happened to be the right one: the user
@@ -338,6 +346,7 @@ void TrayApp::OnDefaultChanged() {
     // This notification can come before the one about the output that caused it.
     if (RefreshOutputs(true)) ScheduleDecision(kSettleMs);
     const ULONGLONG tick = GetTickCount64();
+    calls_.Update(DefaultCommunicationsOutput(), outputs_, tick);
     const std::wstring now = DefaultOutput();
     if (now == currentDefault_) {
         // The chosen one blinked so fast that nothing else was noticed.
@@ -366,9 +375,12 @@ void TrayApp::OnDefaultChanged() {
         if (returned || (stillUsable && !jumped)) {
             KillTimer(window_, kDecideTimer);
             outputs_.Settle();
+            calls_.Forget();
+            jumpedTo_.clear();
             intended_ = now;
             chosen_ = now;
         } else if (jumped) {
+            jumpedTo_ = now;
             ScheduleDecision(kSettleMs);
         }
     } else if (ours) {

@@ -165,6 +165,22 @@ TEST(WindowsJumpsOnceToWhatJustConnected) {
     CHECK(!tracker.TakeJustConnected(L"pad", 31'100));
 }
 
+TEST(CallsGoBackOnlyAfterTheSameJump) {
+    OutputTracker outputs;
+    CallsTracker calls;
+    outputs.Update({Output(L"headset"), Output(L"speakers")}, 0);
+    calls.Update(L"headset", outputs, 0);
+    outputs.Update({Output(L"headset"), Output(L"speakers"), Output(L"pad")}, 10'000);
+    calls.Update(L"pad", outputs, 10'100);
+    CHECK(calls.Before(L"pad") == L"headset");
+    CHECK(calls.Before(L"speakers").empty() && calls.Before(L"").empty());  // Another jump, or none
+    // Moved by hand afterwards, even back to the same one: not ours to touch.
+    calls.Update(L"speakers", outputs, 10'500);
+    CHECK(calls.Before(L"pad").empty());
+    calls.Update(L"pad", outputs, 12'000);
+    CHECK(calls.Before(L"pad").empty());
+}
+
 // --- Keeping the list up to date ------------------------------------------------------------
 
 TEST(HandsFreeIsRecognized) {
