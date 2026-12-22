@@ -4,6 +4,7 @@
 #include "app/toast.h"
 #include "core/audio.h"
 #include "core/headset.h"
+#include "core/outputs.h"
 #include "core/settings.h"
 
 #include <windows.h>
@@ -46,7 +47,8 @@ private:
     LRESULT HandleMessage(UINT message, WPARAM wParam, LPARAM lParam);
 
     // Outputs and decisions.
-    void RefreshOutputs(bool announceNew);
+    // True when an output turned on or off since the last time.
+    bool RefreshOutputs(bool announceNew);
     const EndpointInfo* FindEndpoint(const std::wstring& id) const;
     DeviceEntry* FindEntry(const std::wstring& id);
     HeadsetState HeadsetStateOf(const DeviceEntry& entry) const;
@@ -96,6 +98,7 @@ private:
 
     Settings settings_;
     std::vector<EndpointInfo> endpoints_;
+    OutputTracker outputs_;
     std::map<uint32_t, HeadsetState> headsetStates_;  // Last definite answer per VID:PID
     std::vector<HeadsetReading> lastReadings_;
     std::wstring currentDefault_;

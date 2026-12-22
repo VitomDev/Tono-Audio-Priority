@@ -202,8 +202,9 @@ std::wstring TrayApp::NameOf(const std::wstring& id) const {
     return L"another output";
 }
 
-void TrayApp::RefreshOutputs(bool announceNew) {
+bool TrayApp::RefreshOutputs(bool announceNew) {
     endpoints_ = EnumerateOutputs();
+    const bool changed = outputs_.Update(endpoints_, GetTickCount64());
     const std::vector<DeviceEntry> before = settings_.devices;
     const bool firstList = !settings_.configured;
     const std::vector<std::wstring> added = MergeEndpoints(settings_.devices, endpoints_);
@@ -222,6 +223,7 @@ void TrayApp::RefreshOutputs(bool announceNew) {
     UpdatePolling();
     UpdateTray();
     RefreshPanel();
+    return changed;
 }
 
 HeadsetState TrayApp::HeadsetStateOf(const DeviceEntry& entry) const {
@@ -255,6 +257,7 @@ void TrayApp::ScheduleDecision(UINT delayMs) {
 
 void TrayApp::Decide() {
     KillTimer(window_, kDecideTimer);
+    outputs_.Settle();
     if (settings_.paused || !ready_ || exiting_) return;
     const Choice choice = ChooseTarget(settings_.devices, [this](const DeviceEntry& entry) { return AvailabilityOf(entry); });
     // Unsure, or nothing on the list can be used: leave things as they are.
@@ -307,6 +310,8 @@ void TrayApp::ShowToast(const wchar_t* icon, const std::wstring& title, const st
 }
 
 void TrayApp::OnDefaultChanged() {
+    // This notification can come before the one about the output that caused it.
+    if (RefreshOutputs(true)) ScheduleDecision(kSettleMs);
     const std::wstring now = DefaultOutput();
     if (now == currentDefault_) return;
     const std::wstring previous = currentDefault_;
@@ -315,14 +320,17 @@ void TrayApp::OnDefaultChanged() {
     if (!ours && !previous.empty()) {
         // Someone else picked an output: the user, a game, SteamVR. If the one
         // in use is still fine, that choice wins over a decision still waiting.
-        // If it went away, Windows only fell back to something: Tono decides.
+        // If it went away, Windows only fell back to something, and if the new
+        // one has just connected, Windows jumped to it: Tono decides.
+        const bool jumped = outputs_.TakeJustConnected(now, GetTickCount64());
         const DeviceEntry* entry = nullptr;
         for (const DeviceEntry& candidate : settings_.devices) {
             if (candidate.id == previous) entry = &candidate;
         }
         const bool stillUsable = IsOutputActive(previous) && (!entry || AvailabilityOf(*entry) != Availability::No);
-        if (stillUsable) {
+        if (stillUsable && !jumped) {
             KillTimer(window_, kDecideTimer);
+            outputs_.Settle();
             intended_ = now;
         }
     } else if (ours) {
@@ -819,8 +827,9 @@ LRESULT TrayApp::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
     switch (message) {
         case WM_APP_OUTPUTS_CHANGED:
             if (exiting_) return 0;
-            RefreshOutputs(true);
-            ScheduleDecision(kSettleMs);
+            // Microphones and renames are reported too: only an output turning
+            // on or off calls for a decision, or it would undo the user's choice.
+            if (RefreshOutputs(true)) ScheduleDecision(kSettleMs);
             if (test_.active) TestTick();
             return 0;
         case WM_APP_DEFAULT_CHANGED:

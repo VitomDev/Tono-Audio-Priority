@@ -15,6 +15,7 @@ add_link_options(/guard:cf /CETCOMPAT /OPT:REF /OPT:ICF)
 add_library(tonocore STATIC
     src/core/audio.cpp
     src/core/headset.cpp
+    src/core/outputs.cpp
     src/core/paths.cpp
     src/core/priority.cpp
     src/core/settings.cpp

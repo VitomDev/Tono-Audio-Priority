@@ -5,6 +5,7 @@
 // Only the logic is tested here; nothing touches the real audio settings.
 
 #include "core/headset.h"
+#include "core/outputs.h"
 #include "core/priority.h"
 #include "core/settings.h"
 
@@ -115,6 +116,46 @@ TEST(NothingAvailable) {
     const Choice choice = ChooseTarget(list, Table({}));
     CHECK(choice.decided);
     CHECK(choice.id.empty());
+}
+
+// --- Telling Windows' jumps from somebody's choice --------------------------------------------
+
+namespace {
+
+EndpointInfo Output(const wchar_t* id, bool active = true) { return {id, id, active, true}; }
+
+}  // namespace
+
+TEST(OnlyOutputsTurningOnOrOffCount) {
+    OutputTracker tracker;
+    CHECK(!tracker.Update({Output(L"headset"), Output(L"monitor", false)}, 0));  // What there was
+    CHECK(!tracker.TakeJustConnected(L"headset", 0));
+    // A microphone connecting, or an output renamed: same outputs on.
+    CHECK(!tracker.Update({Output(L"monitor", false), Output(L"headset")}, 1000));
+    std::vector<EndpointInfo> renamed{Output(L"headset"), Output(L"monitor", false), Output(L"tv", false)};
+    renamed[0].name = L"Renamed";
+    CHECK(!tracker.Update(renamed, 2000));
+    CHECK(tracker.Update({Output(L"headset"), Output(L"monitor")}, 3000));
+    CHECK(tracker.Update({Output(L"monitor")}, 4000));
+    CHECK(!tracker.TakeJustConnected(L"headset", 4000));  // It went away
+}
+
+TEST(WindowsJumpsOnceToWhatJustConnected) {
+    OutputTracker tracker;
+    tracker.Update({Output(L"headset")}, 0);
+    tracker.Update({Output(L"headset"), Output(L"pad")}, 10'000);
+    CHECK(!tracker.TakeJustConnected(L"headset", 10'100));  // Already there: a choice
+    CHECK(tracker.TakeJustConnected(L"pad", 10'100));
+    CHECK(!tracker.TakeJustConnected(L"pad", 10'200));  // Picked again: a choice
+
+    // Too late, or after Tono or the user decided: a choice.
+    tracker.Update({Output(L"headset")}, 20'000);
+    tracker.Update({Output(L"headset"), Output(L"pad")}, 21'000);
+    CHECK(!tracker.TakeJustConnected(L"pad", 21'001 + OutputTracker::kJustConnectedMs));
+    tracker.Update({Output(L"headset")}, 30'000);
+    tracker.Update({Output(L"headset"), Output(L"pad")}, 31'000);
+    tracker.Settle();
+    CHECK(!tracker.TakeJustConnected(L"pad", 31'100));
 }
 
 // --- Keeping the list up to date ------------------------------------------------------------
