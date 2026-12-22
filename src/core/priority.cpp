@@ -6,6 +6,8 @@
 
 namespace tono {
 
+Detection AfterFailedTest(Detection before) { return before == Detection::Untested ? Detection::Manual : before; }
+
 Choice ChooseTarget(const std::vector<DeviceEntry>& entries, const std::function<Availability(const DeviceEntry&)>& available) {
     for (const DeviceEntry& entry : entries) {
         if (!entry.enabled) continue;

@@ -118,6 +118,13 @@ TEST(NothingAvailable) {
     CHECK(choice.id.empty());
 }
 
+TEST(FailedTestKeepsAWorkingDetection) {
+    CHECK(AfterFailedTest(Detection::Automatic) == Detection::Automatic);
+    CHECK(AfterFailedTest(Detection::HeadsetControl) == Detection::HeadsetControl);
+    CHECK(AfterFailedTest(Detection::Manual) == Detection::Manual);
+    CHECK(AfterFailedTest(Detection::Untested) == Detection::Manual);
+}
+
 // --- Telling Windows' jumps from somebody's choice --------------------------------------------
 
 namespace {

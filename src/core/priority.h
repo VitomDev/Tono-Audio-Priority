@@ -16,6 +16,10 @@ enum class Detection : uint32_t {
     Manual = 3,           // The user marks it on or off
 };
 
+// What a test that saw nothing leaves behind: a detection already chosen stays,
+// because the output may simply not have been turned off in time.
+Detection AfterFailedTest(Detection before);
+
 // One output in the user's list. The list order is the priority.
 struct DeviceEntry {
     std::wstring id;    // Core Audio endpoint id

@@ -711,6 +711,11 @@ void TrayApp::TestTick() {
             } else if (now > test_.deadline) {
                 if (entry->vid && !IsHeadsetControlReady()) {
                     test_.step = TestStep::Offer;
+                } else if (AfterFailedTest(entry->detection) != Detection::Manual) {
+                    FinishTest(false, entry->detection,
+                               L"Tono did not see " + name + L" turn off, so its detection was left as it was: " +
+                                   DetectionName(entry->detection) +
+                                   L".\n\nIf you did turn it off, choose “I mark it on or off myself” in its menu (···).");
                 } else {
                     FinishTest(false, Detection::Manual,
                                L"Neither Windows nor HeadsetControl noticed " + name +
