@@ -193,7 +193,7 @@ TEST(MergeAddsNewSkipsHandsFreeAndRebindsByName) {
     endpoints.push_back({L"monitor", L"VG2791R (NVIDIA High Definition Audio)", true, true, false});
     endpoints.push_back({L"iphone", L"Altavoces (iPhone Hands-Free HF Audio)", false, true, true});
 
-    const std::vector<std::wstring> added = MergeEndpoints(list, endpoints);
+    const std::vector<std::wstring> added = MergeEndpoints(list, endpoints).added;
     CHECK(list.size() == 3);
     CHECK(list[0].id == L"new-prox");  // Same name, new USB port: kept its place and settings
     CHECK(list[0].detection == Detection::HeadsetControl);
@@ -206,7 +206,7 @@ TEST(MergeAddsNewSkipsHandsFreeAndRebindsByName) {
 
     // Unplugged outputs already on the list stay; nothing is added twice.
     endpoints[1].active = false;
-    CHECK(MergeEndpoints(list, endpoints).empty());
+    CHECK(MergeEndpoints(list, endpoints).added.empty());
     CHECK(list.size() == 3);
 }
 
@@ -217,7 +217,7 @@ TEST(MovedToAnotherUsbPortKeepsItsPlace) {
     list[0].vid = 0x046d;
     list[0].pid = 0x0aba;
     std::vector<EndpointInfo> endpoints{Output(L"monitor"), {L"prox-port2", L"Altavoces (2- Logitech PRO X)", true, true, true, 0x046d, 0x0aba}};
-    CHECK(MergeEndpoints(list, endpoints).empty());
+    CHECK(MergeEndpoints(list, endpoints).added.empty());
     CHECK(list.size() == 2 && list[0].id == L"prox-port2" && list[0].detection == Detection::HeadsetControl);
     CHECK(list[0].name == L"Altavoces (2- Logitech PRO X)");
 
@@ -225,21 +225,14 @@ TEST(MovedToAnotherUsbPortKeepsItsPlace) {
     list[0].vid = list[0].pid = 0;
     endpoints[1].id = L"prox-port3";
     endpoints[1].name = L"Altavoces (13- Logitech PRO X)";
-    CHECK(MergeEndpoints(list, endpoints).empty());
+    CHECK(MergeEndpoints(list, endpoints).added.empty());
     CHECK(list[0].id == L"prox-port3" && list[0].vid == 0x046d);
-
-    // Renamed in Windows' settings: found by its USB ids.
-    list[0].name = L"My headset (13- Logitech PRO X)";
-    endpoints[1].id = L"prox-port4";
-    endpoints[1].name = L"Altavoces (4- Logitech PRO X)";
-    CHECK(MergeEndpoints(list, endpoints).empty());
-    CHECK(list[0].id == L"prox-port4");
 
     // Another device with the same name is not it.
     endpoints[1].id = L"other";
     endpoints[1].pid = 0x0aaa;
-    CHECK(MergeEndpoints(list, endpoints).size() == 1);
-    CHECK(list.size() == 3 && list[0].id == L"prox-port4" && list[2].id == L"other");
+    CHECK(MergeEndpoints(list, endpoints).added.size() == 1);
+    CHECK(list.size() == 3 && list[0].id == L"prox-port3" && list[2].id == L"other");
 }
 
 TEST(IdenticalDevicesKeepTheirOwnPlaces) {
@@ -250,23 +243,86 @@ TEST(IdenticalDevicesKeepTheirOwnPlaces) {
 
     // Both unplugged and one comes back on a new port: nobody knows which.
     std::vector<DeviceEntry> unsure = list;
-    CHECK(MergeEndpoints(unsure, {pad(L"c", L"Speakers (3- Pad)")}).size() == 1);
+    CHECK(MergeEndpoints(unsure, {pad(L"c", L"Speakers (3- Pad)")}).added.size() == 1);
     CHECK(unsure.size() == 3 && unsure[0].id == L"a" && unsure[1].id == L"b" && unsure[2].id == L"c");
 
     // One stays plugged in: only the other can have moved.
     std::vector<DeviceEntry> one = list;
-    CHECK(MergeEndpoints(one, {pad(L"a", L"Speakers (Pad)"), pad(L"c", L"Speakers (3- Pad)")}).empty());
+    CHECK(MergeEndpoints(one, {pad(L"a", L"Speakers (Pad)"), pad(L"c", L"Speakers (3- Pad)")}).added.empty());
     CHECK(one.size() == 2 && one[0].id == L"a" && one[1].id == L"c");
 
     // New drivers for both: each keeps its own name and place.
     std::vector<DeviceEntry> both = list;
-    CHECK(MergeEndpoints(both, {pad(L"d", L"Speakers (2- Pad)"), pad(L"c", L"Speakers (Pad)")}).empty());
+    CHECK(MergeEndpoints(both, {pad(L"d", L"Speakers (2- Pad)"), pad(L"c", L"Speakers (Pad)")}).added.empty());
     CHECK(both[0].id == L"c" && both[1].id == L"d");
 
     // Two new ones for a single entry that is gone: neither takes it.
     std::vector<DeviceEntry> single{list[0]};
-    CHECK(MergeEndpoints(single, {pad(L"c", L"Speakers (2- Pad)"), pad(L"d", L"Speakers (3- Pad)")}).size() == 2);
+    CHECK(MergeEndpoints(single, {pad(L"c", L"Speakers (2- Pad)"), pad(L"d", L"Speakers (3- Pad)")}).added.size() == 2);
     CHECK(single[0].id == L"a");
+}
+
+TEST(EqualMonitorsKeepTheirPlacesWithNewDrivers) {
+    const wchar_t* dell = L"DELL (NVIDIA High Definition Audio)";
+    const auto monitor = [&](const wchar_t* id) { return EndpointInfo{id, dell, true, true}; };
+    const EndpointInfo speakers{L"spk", L"Speakers (Realtek)", true, true};
+    std::vector<DeviceEntry> list;
+    MergeEndpoints(list, {monitor(L"m1"), monitor(L"m2"), speakers});
+    list[0].detection = list[1].detection = Detection::Manual;
+
+    CHECK(MergeEndpoints(list, {speakers, monitor(L"m3"), monitor(L"m4")}).added.empty());
+    CHECK(list.size() == 3 && list[0].id == L"m3" && list[1].id == L"m4" && list[0].detection == Detection::Manual);
+
+    // The new ones may come one at a time: wait for the second.
+    const MergeResult first = MergeEndpoints(list, {speakers, monitor(L"m5")}, false);
+    CHECK(first.unsure && first.added.empty() && list.size() == 3 && list[0].id == L"m3");
+    const MergeResult both = MergeEndpoints(list, {speakers, monitor(L"m5"), monitor(L"m6")}, false);
+    CHECK(!both.unsure && both.added.empty() && list[0].id == L"m5" && list[1].id == L"m6");
+
+    // Only one ever comes: it is added, and both others stay.
+    CHECK(MergeEndpoints(list, {speakers, monitor(L"m7")}).added.size() == 1);
+    CHECK(list.size() == 4 && list[0].id == L"m5" && list[1].id == L"m6" && list[3].id == L"m7");
+    // From here on the list does not grow, however often the id changes.
+    for (const wchar_t* id : {L"m8", L"m9", L"m10"}) CHECK(MergeEndpoints(list, {speakers, monitor(id)}).added.empty());
+    CHECK(list.size() == 4 && list[3].id == L"m10");
+    CHECK(MergeEndpoints(list, {speakers, monitor(L"m11"), monitor(L"m12")}).added.empty());
+    CHECK(list.size() == 4);
+}
+
+TEST(OldDuplicatesDoNotBlockTheOneInUse) {
+    const auto pro = [](const wchar_t* id, const wchar_t* name) { return EndpointInfo{id, name, true, true, true, 1, 2}; };
+    // Saved by 1.0.4: the same headset at two ports.
+    std::vector<DeviceEntry> list{Entry(L"p1"), Entry(L"monitor"), Entry(L"p2")};
+    list[0].name = L"Altavoces (PRO X)";
+    list[2].name = L"Altavoces (2- PRO X)";
+    MergeEndpoints(list, {pro(L"p2", L"Altavoces (2- PRO X)"), Output(L"monitor")});
+    CHECK(list[0].replaced && !list[2].replaced);
+    DeviceEntry back;
+    CHECK(ParseEntry(SerializeEntry(list[0]), back) && back == list[0]);
+    CHECK(MergeEndpoints(list, {pro(L"p3", L"Altavoces (3- PRO X)"), Output(L"monitor")}).added.empty());
+    CHECK(list.size() == 3 && list[0].id == L"p1" && list[2].id == L"p3");
+    // Back at the first port it is itself again.
+    MergeEndpoints(list, {pro(L"p1", L"Altavoces (PRO X)"), Output(L"monitor")});
+    CHECK(list.size() == 3 && list[0].id == L"p1" && !list[0].replaced && list[2].replaced);
+}
+
+TEST(OutputsOfOneDeviceKeepTheirOwnPlaces) {
+    const auto usb = [](const wchar_t* id, const wchar_t* name, bool active = true) { return EndpointInfo{id, name, active, true, true, 1, 2}; };
+    // A DAC whose speakers are disabled in Windows: the empty optical jack is not them.
+    std::vector<DeviceEntry> dac;
+    MergeEndpoints(dac, {usb(L"spk", L"Speakers (DAC)"), usb(L"opt", L"Optical (DAC)", false)});
+    dac[0].detection = Detection::Manual;
+    CHECK(MergeEndpoints(dac, {usb(L"opt", L"Optical (DAC)", false)}).added.empty());
+    CHECK(dac.size() == 1 && dac[0].id == L"spk");
+    CHECK(MergeEndpoints(dac, {usb(L"spk", L"Speakers (DAC)"), usb(L"opt", L"Optical (DAC)", false)}).added.empty());
+    CHECK(dac.size() == 1 && dac[0].id == L"spk" && dac[0].detection == Detection::Manual);
+
+    // A headset whose Chat output arrives before the Game one on the list.
+    std::vector<DeviceEntry> headset;
+    MergeEndpoints(headset, {usb(L"game", L"Game (Arctis)")});
+    CHECK(MergeEndpoints(headset, {usb(L"chat", L"Chat (Arctis)")}, false).added.size() == 1);
+    CHECK(MergeEndpoints(headset, {usb(L"chat", L"Chat (Arctis)"), usb(L"game", L"Game (Arctis)")}).added.empty());
+    CHECK(headset.size() == 2 && headset[0].id == L"game" && headset[1].id == L"chat");
 }
 
 TEST(DisplayNames) {

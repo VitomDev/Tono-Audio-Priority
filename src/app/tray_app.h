@@ -47,8 +47,9 @@ private:
     LRESULT HandleMessage(UINT message, WPARAM wParam, LPARAM lParam);
 
     // Outputs and decisions.
-    // True when an output turned on or off since the last time.
-    bool RefreshOutputs(bool announceNew);
+    // True when an output turned on or off since the last time. `settled`: no
+    // more changes are arriving, so what was unclear has to be resolved.
+    bool RefreshOutputs(bool announceNew, bool settled = false);
     const EndpointInfo* FindEndpoint(const std::wstring& id) const;
     DeviceEntry* FindEntry(const std::wstring& id);
     HeadsetState HeadsetStateOf(const DeviceEntry& entry) const;

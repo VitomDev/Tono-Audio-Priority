@@ -23,6 +23,7 @@ constexpr UINT WM_APP_DOWNLOADED = WM_APP + 23;
 constexpr UINT_PTR kDecideTimer = 1;
 constexpr UINT_PTR kTestTimer = 2;
 constexpr UINT_PTR kReadyTimer = 3;
+constexpr UINT_PTR kSettledTimer = 4;
 
 // Bluetooth and monitors going to sleep flicker; this lets them settle.
 constexpr UINT kSettleMs = 2500;
@@ -202,12 +203,13 @@ std::wstring TrayApp::NameOf(const std::wstring& id) const {
     return L"another output";
 }
 
-bool TrayApp::RefreshOutputs(bool announceNew) {
+bool TrayApp::RefreshOutputs(bool announceNew, bool settled) {
     endpoints_ = EnumerateOutputs();
     const bool changed = outputs_.Update(endpoints_, GetTickCount64());
     const std::vector<DeviceEntry> before = settings_.devices;
     const bool firstList = !settings_.configured;
-    const std::vector<std::wstring> added = MergeEndpoints(settings_.devices, endpoints_);
+    const auto [added, unsure] = MergeEndpoints(settings_.devices, endpoints_, settled);
+    if (unsure) SetTimer(window_, kSettledTimer, kSettleMs, nullptr);
     if (firstList && !settings_.devices.empty()) {
         // The first list starts with what the user is using now.
         settings_.configured = true;
@@ -258,8 +260,13 @@ void TrayApp::ScheduleDecision(UINT delayMs) {
 
 void TrayApp::Decide() {
     KillTimer(window_, kDecideTimer);
+    if (exiting_) return;
+    if (RefreshOutputs(ready_, true)) {
+        ScheduleDecision(kSettleMs);  // Still changing
+        return;
+    }
     outputs_.Settle();
-    if (settings_.paused || !ready_ || exiting_) return;
+    if (settings_.paused || !ready_) return;
     const Choice choice = ChooseTarget(settings_.devices, [this](const DeviceEntry& entry) { return AvailabilityOf(entry); });
     // Unsure, or nothing on the list can be used: leave things as they are.
     if (!choice.decided || choice.id.empty()) return;
@@ -815,6 +822,7 @@ void TrayApp::Exit() {
     KillTimer(window_, kDecideTimer);
     KillTimer(window_, kTestTimer);
     KillTimer(window_, kReadyTimer);
+    KillTimer(window_, kSettledTimer);
     watcher_.Stop();
     poller_.Stop();
     vitool_tray::NotifyIcon(NIM_DELETE, &icon_);
@@ -872,6 +880,9 @@ LRESULT TrayApp::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
         case WM_TIMER:
             if (wParam == kDecideTimer) {
                 Decide();
+            } else if (wParam == kSettledTimer) {
+                KillTimer(window_, kSettledTimer);
+                if (RefreshOutputs(ready_, true)) ScheduleDecision(500);
             } else if (wParam == kTestTimer) {
                 TestTick();
             } else if (wParam == kReadyTimer) {

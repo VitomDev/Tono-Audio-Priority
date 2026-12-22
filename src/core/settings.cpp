@@ -30,7 +30,8 @@ std::wstring SerializeEntry(const DeviceEntry& e) {
     wchar_t ids[16];
     swprintf_s(ids, L"%04x\t%04x", e.vid, e.pid);
     return e.id + L"\t" + e.name + L"\t" + (e.enabled ? L"1" : L"0") + L"\t" +
-           std::to_wstring(static_cast<uint32_t>(e.detection)) + L"\t" + (e.manualOn ? L"1" : L"0") + L"\t" + ids;
+           std::to_wstring(static_cast<uint32_t>(e.detection)) + L"\t" + (e.manualOn ? L"1" : L"0") + L"\t" + ids +
+           (e.replaced ? L"\t1" : L"");
 }
 
 bool ParseEntry(const std::wstring& line, DeviceEntry& e) {
@@ -46,6 +47,7 @@ bool ParseEntry(const std::wstring& line, DeviceEntry& e) {
         e.manualOn = f[4] != L"0";
         e.vid = static_cast<uint16_t>(std::stoul(f[5], nullptr, 16));
         e.pid = static_cast<uint16_t>(std::stoul(f[6], nullptr, 16));
+        e.replaced = f.size() > 7 && f[7] == L"1";  // Older lists do not have it
     } catch (...) {
         return false;
     }

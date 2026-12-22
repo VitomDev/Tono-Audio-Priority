@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cwctype>
-#include <utility>
 
 namespace tono {
 
@@ -62,64 +61,60 @@ std::wstring WithoutNumber(std::wstring name) {
     return name;
 }
 
-// The device part of a name: "Altavoces (2- PRO X)" -> "PRO X"; empty when there are no parentheses.
-std::wstring DevicePart(const std::wstring& name) {
-    const std::wstring plain = WithoutNumber(name);
-    const size_t open = plain.find(L'(');
-    if (open == std::wstring::npos || plain.back() != L')') return {};
-    return plain.substr(open + 1, plain.size() - open - 2);
-}
-
-enum class Match { SameName, SameNameAnyNumber, SameUsbDevice };
-
-// Whether `endpoint` can be the output of `entry` under a new id.
-bool Fits(const DeviceEntry& entry, const EndpointInfo& endpoint, Match match) {
-    const bool bothUsb = entry.vid && endpoint.vid;
-    if (bothUsb && (entry.vid != endpoint.vid || entry.pid != endpoint.pid)) return false;
-    switch (match) {
-        case Match::SameName: return entry.name == endpoint.name;
-        case Match::SameNameAnyNumber: return WithoutNumber(entry.name) == WithoutNumber(endpoint.name);
-        // Renamed in Windows, which the new port does not know. The device part
-        // still has to match: cheap adapters share their USB ids.
-        case Match::SameUsbDevice:
-            return bothUsb && !DevicePart(entry.name).empty() && DevicePart(entry.name) == DevicePart(endpoint.name);
-    }
-    return false;
+// Whether `endpoint` can be the output of `entry` under a new id. Only the same
+// name will do: one device can have several outputs, each with its own place.
+bool Fits(const DeviceEntry& entry, const EndpointInfo& endpoint, bool exactName) {
+    if (entry.vid && endpoint.vid && (entry.vid != endpoint.vid || entry.pid != endpoint.pid)) return false;
+    return exactName ? entry.name == endpoint.name : WithoutNumber(entry.name) == WithoutNumber(endpoint.name);
 }
 
 }  // namespace
 
-std::vector<std::wstring> MergeEndpoints(std::vector<DeviceEntry>& entries, const std::vector<EndpointInfo>& endpoints) {
+MergeResult MergeEndpoints(std::vector<DeviceEntry>& entries, const std::vector<EndpointInfo>& endpoints, bool settled) {
     const auto findId = [&entries](const std::wstring& id) {
         return std::find_if(entries.begin(), entries.end(), [&id](const DeviceEntry& e) { return e.id == id; });
     };
     const auto known = [&endpoints](const std::wstring& id) {
         return std::any_of(endpoints.begin(), endpoints.end(), [&id](const EndpointInfo& e) { return e.id == id && e.present; });
     };
+    const auto isNew = [&](const EndpointInfo& e) { return e.present && !IsHandsFree(e.name) && findId(e.id) == entries.end(); };
 
-    // Entries whose output is gone take over its new id, the surest matches first.
-    for (const Match match : {Match::SameName, Match::SameNameAnyNumber, Match::SameUsbDevice}) {
-        std::vector<std::pair<DeviceEntry*, const EndpointInfo*>> moved;
-        for (DeviceEntry& entry : entries) {
-            if (known(entry.id)) continue;
-            const EndpointInfo* only = nullptr;
-            size_t fitting = 0;
-            for (const EndpointInfo& endpoint : endpoints) {
-                if (!endpoint.present || IsHandsFree(endpoint.name) || findId(endpoint.id) != entries.end()) continue;
-                if (!Fits(entry, endpoint, match)) continue;
-                only = &endpoint;
-                ++fitting;
+    // Entries whose output is gone take over the id of a new one like it. The
+    // same name first, then without the number, which changes with the USB port.
+    MergeResult result;
+    for (const bool exactName : {true, false}) {
+        for (const EndpointInfo& endpoint : endpoints) {
+            if (!isNew(endpoint)) continue;
+            std::vector<const EndpointInfo*> arrived;
+            for (const EndpointInfo& other : endpoints) {
+                const bool alike = other.vid == endpoint.vid && other.pid == endpoint.pid &&
+                                   (exactName ? other.name == endpoint.name : WithoutNumber(other.name) == WithoutNumber(endpoint.name));
+                if (alike && isNew(other)) arrived.push_back(&other);
             }
-            if (fitting != 1) continue;
-            const auto rivals = std::count_if(entries.begin(), entries.end(), [&](const DeviceEntry& other) {
-                return !known(other.id) && Fits(other, *only, match);
-            });
-            if (rivals == 1) moved.emplace_back(&entry, only);
+            std::vector<DeviceEntry*> missing, recent, old;
+            for (DeviceEntry& entry : entries) {
+                if (known(entry.id) || !Fits(entry, endpoint, exactName)) continue;
+                missing.push_back(&entry);
+                (entry.replaced ? old : recent).push_back(&entry);
+            }
+            if (missing.empty()) continue;
+            // As many as are missing: they are those, in the same order. With
+            // different names only a single one is sure.
+            const std::vector<DeviceEntry*>* taken = nullptr;
+            if (arrived.size() == recent.size()) taken = &recent;
+            else if (arrived.size() == missing.size()) taken = &missing;
+            if (taken && !exactName && arrived.size() > 1) taken = nullptr;
+            if (!taken && !exactName) {
+                // Nobody knows which one it is. More may be on their way; if
+                // not, a leftover is used again rather than adding one more.
+                if (settled) taken = &old;
+                else result.unsure = true;
+            }
+            if (!taken) continue;
+            for (size_t i = 0; i < std::min(arrived.size(), taken->size()); ++i) (*taken)[i]->id = arrived[i]->id;
         }
-        for (const auto& [entry, endpoint] : moved) entry->id = endpoint->id;
     }
 
-    std::vector<std::wstring> added;
     for (const EndpointInfo& endpoint : endpoints) {
         if (!endpoint.present || IsHandsFree(endpoint.name)) continue;
         if (auto it = findId(endpoint.id); it != entries.end()) {
@@ -132,6 +127,9 @@ std::vector<std::wstring> MergeEndpoints(std::vector<DeviceEntry>& entries, cons
         }
         // Only outputs that are on right now are worth asking about.
         if (!endpoint.active) continue;
+        if (!settled && std::any_of(entries.begin(), entries.end(), [&](const DeviceEntry& e) { return !known(e.id) && Fits(e, endpoint, false); })) {
+            continue;  // Unsure: not yet
+        }
         DeviceEntry entry;
         entry.id = endpoint.id;
         entry.name = endpoint.name;
@@ -139,12 +137,32 @@ std::vector<std::wstring> MergeEndpoints(std::vector<DeviceEntry>& entries, cons
         entry.vid = endpoint.vid;
         entry.pid = endpoint.pid;
         entries.push_back(entry);
-        added.push_back(endpoint.id);
+        result.added.push_back(endpoint.id);
     }
-    return added;
+
+    // An entry missing while another like it is around is most likely what that
+    // one left behind at another port. It stays: it may also be a second device.
+    for (DeviceEntry& entry : entries) {
+        if (known(entry.id)) {
+            entry.replaced = false;
+        } else if (settled) {
+            entry.replaced = entry.replaced || std::any_of(endpoints.begin(), endpoints.end(), [&](const EndpointInfo& e) {
+                return !isNew(e) && e.present && Fits(entry, e, false);
+            });
+        }
+    }
+    return result;
 }
 
 namespace {
+
+// The device part of a name: "Altavoces (2- PRO X)" -> "PRO X"; empty when there are no parentheses.
+std::wstring DevicePart(const std::wstring& name) {
+    const std::wstring plain = WithoutNumber(name);
+    const size_t open = plain.find(L'(');
+    if (open == std::wstring::npos || plain.back() != L')') return {};
+    return plain.substr(open + 1, plain.size() - open - 2);
+}
 
 std::wstring LabelPart(const std::wstring& name) {
     const size_t open = name.find(L'(');
