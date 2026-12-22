@@ -235,6 +235,8 @@ TEST(CallsGoBackOnlyAfterTheSameJump) {
     calls.Update(L"pad", outputs, 10'100);
     CHECK(calls.Before(L"pad") == L"headset");
     CHECK(calls.Before(L"speakers").empty() && calls.Before(L"").empty());  // Another jump, or none
+    // Another output, unless it is the hands-free one of the same headphones.
+    CHECK(calls.Before(L"stereo").empty() && calls.Before(L"stereo", true) == L"headset");
     // Moved by hand afterwards, even back to the same one: not ours to touch.
     calls.Update(L"speakers", outputs, 10'500);
     CHECK(calls.Before(L"pad").empty());
@@ -247,6 +249,11 @@ TEST(CallsGoBackOnlyAfterTheSameJump) {
 TEST(HandsFreeIsRecognized) {
     CHECK(IsHandsFree(L"Auriculares con micrófono (JBL Tune Buds 2 Hands-Free)"));
     CHECK(!IsHandsFree(L"Auriculares (JBL Tune Buds 2)"));
+    const wchar_t* handsFree = L"Auriculares con micrófono (2- WH-1000XM4 Hands-Free AG Audio)";
+    CHECK(IsHandsFreeOf(handsFree, L"Auriculares (WH-1000XM4 Stereo)"));
+    CHECK(IsHandsFreeOf(handsFree, L"Auriculares (WH-1000XM4)"));
+    CHECK(!IsHandsFreeOf(handsFree, L"Auriculares (WH-1000)") && !IsHandsFreeOf(handsFree, L"Altavoces (Realtek)"));
+    CHECK(!IsHandsFreeOf(L"Auriculares (WH-1000XM4)", L"Auriculares (WH-1000XM4)"));
 }
 
 TEST(VidPidFromInstanceId) {

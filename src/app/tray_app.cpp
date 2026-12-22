@@ -313,7 +313,10 @@ void TrayApp::Decide() {
     }
     if (jumpedTo_ != choice.id && !settings_.communications) {
         // The jump took calls along: it is undone for them too.
-        if (const std::wstring calls = calls_.Before(jumpedTo_); IsOutputActive(calls)) SetCommunicationsOutput(calls);
+        const EndpointInfo* now = FindEndpoint(calls_.Now());
+        const EndpointInfo* jumped = FindEndpoint(jumpedTo_);
+        const bool handsFree = now && jumped && IsHandsFreeOf(now->name, jumped->name);
+        if (const std::wstring calls = calls_.Before(jumpedTo_, handsFree); IsOutputActive(calls)) SetCommunicationsOutput(calls);
     }
     calls_.Forget();
     jumpedTo_.clear();

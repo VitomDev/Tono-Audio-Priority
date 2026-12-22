@@ -173,6 +173,18 @@ std::wstring LabelPart(const std::wstring& name) {
 
 }  // namespace
 
+bool IsHandsFreeOf(const std::wstring& handsFree, const std::wstring& name) {
+    if (!IsHandsFree(handsFree) || IsHandsFree(name)) return false;
+    const auto device = [](const std::wstring& full) {
+        const std::wstring part = DevicePart(full);
+        return part.empty() ? full : part;
+    };
+    // "WH-1000XM4 Stereo" or just "WH-1000XM4", and "WH-1000XM4 Hands-Free AG Audio".
+    std::wstring stereo = device(name);
+    if (stereo.ends_with(L" Stereo")) stereo.resize(stereo.size() - 7);
+    return !stereo.empty() && device(handsFree).starts_with(stereo + L" Hands-Free");
+}
+
 std::wstring DisplayName(const std::wstring& name, const std::vector<DeviceEntry>& all) {
     const std::wstring device = DevicePart(name);
     if (device.empty()) return name;

@@ -59,6 +59,9 @@ struct EndpointInfo {
 // The hands-free profile of Bluetooth headphones: same device, worse sound.
 bool IsHandsFree(const std::wstring& name);
 
+// Whether `handsFree` is the hands-free output of the headphones called `name`.
+bool IsHandsFreeOf(const std::wstring& handsFree, const std::wstring& name);
+
 // Reads VID_xxxx and PID_xxxx from a USB instance id.
 bool ParseVidPid(const std::wstring& instanceId, uint16_t& vid, uint16_t& pid);
 

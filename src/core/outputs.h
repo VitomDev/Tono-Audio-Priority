@@ -95,8 +95,13 @@ public:
     // `calls` is the default communications output now.
     void Update(const std::wstring& calls, const OutputTracker& outputs, uint64_t nowMs);
 
+    const std::wstring& Now() const { return calls_; }
+
     // Where calls belong once the sound leaves `jumpedTo`; empty: leave them.
-    std::wstring Before(const std::wstring& jumpedTo) const { return !jumpedTo.empty() && calls_ == jumpedTo ? before_ : L""; }
+    // `handsFree`: they went to the hands-free output of those headphones.
+    std::wstring Before(const std::wstring& jumpedTo, bool handsFree = false) const {
+        return !jumpedTo.empty() && (calls_ == jumpedTo || handsFree) ? before_ : L"";
+    }
 
     void Forget() { before_.clear(); }
 
