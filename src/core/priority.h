@@ -58,9 +58,11 @@ bool IsHandsFree(const std::wstring& name);
 bool ParseVidPid(const std::wstring& instanceId, uint16_t& vid, uint16_t& pid);
 
 // Brings the saved list up to date with the outputs Windows has now. An
-// entry whose id is gone takes over a new id with the same name (another USB
-// port, reinstalled drivers). Outputs never seen before go to the end, and
-// their ids are returned so the user can be asked where they belong.
+// entry whose id is gone takes over a new id of the same device (another USB
+// port, reinstalled drivers), but only when no other could be meant: of two
+// identical devices, neither takes the other's place. Outputs never seen
+// before go to the end, and their ids are returned so the user can be asked
+// where they belong.
 std::vector<std::wstring> MergeEndpoints(std::vector<DeviceEntry>& entries, const std::vector<EndpointInfo>& endpoints);
 
 // The short name shown in the panel. Windows names outputs "Speakers

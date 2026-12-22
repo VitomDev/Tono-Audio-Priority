@@ -203,6 +203,65 @@ TEST(MergeAddsNewSkipsHandsFreeAndRebindsByName) {
     CHECK(list.size() == 3);
 }
 
+TEST(MovedToAnotherUsbPortKeepsItsPlace) {
+    std::vector<DeviceEntry> list{Entry(L"prox-port1"), Entry(L"monitor")};
+    list[0].name = L"Altavoces (Logitech PRO X)";
+    list[0].detection = Detection::HeadsetControl;
+    list[0].vid = 0x046d;
+    list[0].pid = 0x0aba;
+    std::vector<EndpointInfo> endpoints{Output(L"monitor"), {L"prox-port2", L"Altavoces (2- Logitech PRO X)", true, true, true, 0x046d, 0x0aba}};
+    CHECK(MergeEndpoints(list, endpoints).empty());
+    CHECK(list.size() == 2 && list[0].id == L"prox-port2" && list[0].detection == Detection::HeadsetControl);
+    CHECK(list[0].name == L"Altavoces (2- Logitech PRO X)");
+
+    // And from there to a third one, even if it was saved before its USB ids were known.
+    list[0].vid = list[0].pid = 0;
+    endpoints[1].id = L"prox-port3";
+    endpoints[1].name = L"Altavoces (13- Logitech PRO X)";
+    CHECK(MergeEndpoints(list, endpoints).empty());
+    CHECK(list[0].id == L"prox-port3" && list[0].vid == 0x046d);
+
+    // Renamed in Windows' settings: found by its USB ids.
+    list[0].name = L"My headset (13- Logitech PRO X)";
+    endpoints[1].id = L"prox-port4";
+    endpoints[1].name = L"Altavoces (4- Logitech PRO X)";
+    CHECK(MergeEndpoints(list, endpoints).empty());
+    CHECK(list[0].id == L"prox-port4");
+
+    // Another device with the same name is not it.
+    endpoints[1].id = L"other";
+    endpoints[1].pid = 0x0aaa;
+    CHECK(MergeEndpoints(list, endpoints).size() == 1);
+    CHECK(list.size() == 3 && list[0].id == L"prox-port4" && list[2].id == L"other");
+}
+
+TEST(IdenticalDevicesKeepTheirOwnPlaces) {
+    const auto pad = [](const wchar_t* id, const wchar_t* name) { return EndpointInfo{id, name, true, true, true, 1, 2}; };
+    std::vector<DeviceEntry> list;
+    MergeEndpoints(list, {pad(L"a", L"Speakers (Pad)"), pad(L"b", L"Speakers (2- Pad)")});
+    CHECK(list.size() == 2);
+
+    // Both unplugged and one comes back on a new port: nobody knows which.
+    std::vector<DeviceEntry> unsure = list;
+    CHECK(MergeEndpoints(unsure, {pad(L"c", L"Speakers (3- Pad)")}).size() == 1);
+    CHECK(unsure.size() == 3 && unsure[0].id == L"a" && unsure[1].id == L"b" && unsure[2].id == L"c");
+
+    // One stays plugged in: only the other can have moved.
+    std::vector<DeviceEntry> one = list;
+    CHECK(MergeEndpoints(one, {pad(L"a", L"Speakers (Pad)"), pad(L"c", L"Speakers (3- Pad)")}).empty());
+    CHECK(one.size() == 2 && one[0].id == L"a" && one[1].id == L"c");
+
+    // New drivers for both: each keeps its own name and place.
+    std::vector<DeviceEntry> both = list;
+    CHECK(MergeEndpoints(both, {pad(L"d", L"Speakers (2- Pad)"), pad(L"c", L"Speakers (Pad)")}).empty());
+    CHECK(both[0].id == L"c" && both[1].id == L"d");
+
+    // Two new ones for a single entry that is gone: neither takes it.
+    std::vector<DeviceEntry> single{list[0]};
+    CHECK(MergeEndpoints(single, {pad(L"c", L"Speakers (2- Pad)"), pad(L"d", L"Speakers (3- Pad)")}).size() == 2);
+    CHECK(single[0].id == L"a");
+}
+
 TEST(DisplayNames) {
     std::vector<DeviceEntry> list{Entry(L"a"), Entry(L"b"), Entry(L"c")};
     list[0].name = L"Altavoces (2- Logitech PRO X Wireless Gaming Headset)";
