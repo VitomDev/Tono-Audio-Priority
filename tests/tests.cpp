@@ -337,6 +337,24 @@ TEST(SettingsRoundTrip) {
     RegDeleteTreeW(HKEY_CURRENT_USER, key);
 }
 
+TEST(EmptyListIsNotAList) {
+    const wchar_t* key = L"Software\\Tono Audio Priority Tests";
+    RegDeleteTreeW(HKEY_CURRENT_USER, key);
+    // Paused before any output was found: the pause is kept, no list is.
+    Settings settings;
+    settings.paused = true;
+    CHECK(settings.Save(key));
+    CHECK(Settings::Load(key).paused && !Settings::Load(key).configured);
+    // Everything removed by the user: the old list must not come back.
+    settings.devices = {Entry(L"a")};
+    settings.configured = true;
+    CHECK(settings.Save(key) && Settings::Load(key).configured);
+    settings.devices.clear();
+    CHECK(settings.Save(key));
+    CHECK(Settings::Load(key).devices.empty() && !Settings::Load(key).configured);
+    RegDeleteTreeW(HKEY_CURRENT_USER, key);
+}
+
 // --- Runner ------------------------------------------------------------------------------------
 
 int wmain() {

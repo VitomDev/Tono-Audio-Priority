@@ -23,7 +23,7 @@ struct Settings {
     bool communications = false;
     // Small notes next to the tray when Tono switches or pauses.
     bool toasts = true;
-    bool configured = false;  // A list was saved before
+    bool configured = false;  // There has been a list with something in it
 
     // `keyPath` is relative to HKEY_CURRENT_USER; tests use a scratch key.
     static Settings Load(const wchar_t* keyPath = kSettingsKey);

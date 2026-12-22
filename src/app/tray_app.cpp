@@ -208,7 +208,7 @@ bool TrayApp::RefreshOutputs(bool announceNew) {
     const std::vector<DeviceEntry> before = settings_.devices;
     const bool firstList = !settings_.configured;
     const std::vector<std::wstring> added = MergeEndpoints(settings_.devices, endpoints_);
-    if (firstList && !endpoints_.empty()) {
+    if (firstList && !settings_.devices.empty()) {
         // The first list starts with what the user is using now.
         settings_.configured = true;
         for (size_t i = 0; i < settings_.devices.size(); ++i) {
@@ -219,7 +219,7 @@ bool TrayApp::RefreshOutputs(bool announceNew) {
         Notify(L"New audio output: " + NameOf(added.back()) +
                L". It was added at the end of your list. Click here to put it where you want.");
     }
-    if (settings_.devices != before || firstList) Save();
+    if (settings_.devices != before) Save();
     UpdatePolling();
     UpdateTray();
     RefreshPanel();
@@ -459,6 +459,15 @@ void TrayApp::ShowTrayMenu(POINT point, HWND owner) {
         case kMenuCommunications:
             settings_.communications = !settings_.communications;
             Save();
+            // Now, not at the next switch. Only calls move, to the output in use:
+            // it may be the user's own choice. A waiting decision covers both.
+            if (settings_.communications && !settings_.paused) {
+                currentDefault_ = DefaultOutput();
+                if (!currentDefault_.empty() && DefaultCommunicationsOutput() != currentDefault_ &&
+                    !SetDefaultOutput(currentDefault_, true)) {
+                    Notify(L"Tono could not switch the communications output.");
+                }
+            }
             break;
         case kMenuToasts:
             settings_.toasts = !settings_.toasts;

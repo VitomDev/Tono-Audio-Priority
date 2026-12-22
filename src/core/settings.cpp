@@ -63,7 +63,6 @@ Settings Settings::Load(const wchar_t* keyPath) {
 
     DWORD size = 0;
     if (RegGetValueW(key, nullptr, L"Devices", RRF_RT_REG_MULTI_SZ, nullptr, nullptr, &size) == ERROR_SUCCESS) {
-        settings.configured = true;
         std::wstring buffer(size / sizeof(wchar_t) + 1, L'\0');
         if (RegGetValueW(key, nullptr, L"Devices", RRF_RT_REG_MULTI_SZ, nullptr, buffer.data(), &size) == ERROR_SUCCESS) {
             for (const wchar_t* line = buffer.c_str(); *line; line += wcslen(line) + 1) {
@@ -71,6 +70,8 @@ Settings Settings::Load(const wchar_t* keyPath) {
                 if (ParseEntry(line, entry)) settings.devices.push_back(std::move(entry));
             }
         }
+        // An empty list is not one yet: it starts with the output in use.
+        settings.configured = !settings.devices.empty();
     }
     RegCloseKey(key);
     return settings;
@@ -84,11 +85,14 @@ bool Settings::Save(const wchar_t* keyPath) const {
     std::wstring lines;
     for (const DeviceEntry& entry : devices) lines += SerializeEntry(entry) + L'\0';
     lines += L'\0';
+    // Before the first output is found there is no list to save.
+    const bool hasList = configured || !devices.empty();
     const bool saved = WriteDword(key, L"Paused", paused ? 1 : 0) &&
                        WriteDword(key, L"Communications", communications ? 1 : 0) &&
                        WriteDword(key, L"Toasts", toasts ? 1 : 0) &&
-                       RegSetValueExW(key, L"Devices", 0, REG_MULTI_SZ, reinterpret_cast<const BYTE*>(lines.data()),
-                                      static_cast<DWORD>(lines.size() * sizeof(wchar_t))) == ERROR_SUCCESS;
+                       (!hasList ||
+                        RegSetValueExW(key, L"Devices", 0, REG_MULTI_SZ, reinterpret_cast<const BYTE*>(lines.data()),
+                                       static_cast<DWORD>(lines.size() * sizeof(wchar_t))) == ERROR_SUCCESS);
     RegCloseKey(key);
     return saved;
 }
