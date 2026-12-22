@@ -59,13 +59,16 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\Tono.exe"
 
 [Run]
 ; The usual "Launch" checkbox on the last page, checked by default. Tono
-; starts once Finish is clicked; silent upgrades start it as well.
+; starts once Finish is clicked. A silent install starts it too, but a silent
+; upgrade only brings back, quietly, a Tono that was running.
 Filename: "{app}\Tono.exe"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\Tono.exe"; Flags: nowait; Check: WizardSilent
+Filename: "{app}\Tono.exe"; Flags: nowait; Check: WizardSilent and not IsUpgrading
+Filename: "{app}\Tono.exe"; Parameters: "--background"; Flags: nowait; Check: WizardSilent and IsUpgrading and WasRunning
 
 [Code]
 var
   IsUpgrade: Boolean;
+  TonoWasRunning: Boolean;
 
 // Tono closes cleanly (tray icon, timers) when its window gets WM_CLOSE.
 procedure CloseRunningTono;
@@ -75,6 +78,7 @@ var
 begin
   Window := FindWindowByClassName('TonoAudioPriorityTray');
   if Window = 0 then Exit;
+  TonoWasRunning := True;
   PostMessage(Window, 16 { WM_CLOSE }, 0, 0);
   Attempts := 0;
   while (FindWindowByClassName('TonoAudioPriorityTray') <> 0) and (Attempts < 50) do
@@ -86,9 +90,20 @@ begin
   Sleep(300);
 end;
 
+function IsUpgrading: Boolean;
+begin
+  Result := IsUpgrade;
+end;
+
+function WasRunning: Boolean;
+begin
+  Result := TonoWasRunning;
+end;
+
 function InitializeSetup: Boolean;
 begin
-  IsUpgrade := RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupSetting("AppId")}_is1');
+  // AppId is written with its brace doubled; ExpandConstant undoes it.
+  IsUpgrade := RegKeyExists(HKCU, ExpandConstant('Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupSetting("AppId")}_is1'));
   Result := True;
 end;
 

@@ -12,7 +12,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int) {
     // One instance per user session. A second launch only opens the panel of
     // the running one.
     HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\TonoAudioPriority.SingleInstance");
-    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+    // Access denied: the running one was started as administrator.
+    if (GetLastError() == ERROR_ALREADY_EXISTS || (!mutex && GetLastError() == ERROR_ACCESS_DENIED)) {
         if (HWND running = FindWindowW(tono::kTrayWindowClass, nullptr); running && !startedAtSignIn) {
             DWORD process = 0;
             GetWindowThreadProcessId(running, &process);
