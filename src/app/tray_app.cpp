@@ -359,8 +359,7 @@ void TrayApp::OnDefaultChanged() {
     const std::wstring previous = currentDefault_;
     currentDefault_ = now;
     const bool ours = now == ownSwitch_ && tick - ownSwitchAt_ < 10000;
-    const bool returned = !ours && !now.empty() && now == chosen_;
-    if (returned || (!ours && !previous.empty())) {
+    if (!ours && (!previous.empty() || now == chosen_)) {
         // Someone else picked an output: the user, a game, SteamVR. If the one
         // in use is still fine, that choice wins over a decision still waiting.
         // If it went away, Windows only fell back to something, and if the new
@@ -371,15 +370,16 @@ void TrayApp::OnDefaultChanged() {
         for (const DeviceEntry& candidate : settings_.devices) {
             if (candidate.id == previous) entry = &candidate;
         }
-        const bool stillUsable = IsOutputActive(previous) && (!entry || AvailabilityOf(*entry) != Availability::No);
-        if (returned || (stillUsable && !jumped)) {
+        const bool usable = IsOutputActive(previous) && (!entry || AvailabilityOf(*entry) != Availability::No);
+        const DefaultChange change = ClassifyChange(now, chosen_, usable, jumped);
+        if (change == DefaultChange::Choice) {
             KillTimer(window_, kDecideTimer);
             outputs_.Settle();
             calls_.Forget();
             jumpedTo_.clear();
             intended_ = now;
             chosen_ = now;
-        } else if (jumped) {
+        } else if (change == DefaultChange::Jump) {
             jumpedTo_ = now;
             ScheduleDecision(kSettleMs);
         }

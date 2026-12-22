@@ -165,6 +165,24 @@ TEST(WindowsJumpsOnceToWhatJustConnected) {
     CHECK(!tracker.TakeJustConnected(L"pad", 31'100));
 }
 
+TEST(TheChosenMonitorMayBlink) {
+    OutputTracker outputs;
+    outputs.Update({Output(L"headset"), Output(L"monitor")}, 0);
+    // Picked by hand; then a mode change turns it off and on again.
+    CHECK(ClassifyChange(L"monitor", L"", true, outputs.TakeJustConnected(L"monitor", 100)) == DefaultChange::Choice);
+    outputs.Update({Output(L"headset")}, 10'000);
+    CHECK(ClassifyChange(L"headset", L"monitor", false, outputs.TakeJustConnected(L"headset", 10'000)) == DefaultChange::Fallback);
+    outputs.Update({Output(L"headset"), Output(L"monitor")}, 10'400);
+    CHECK(ClassifyChange(L"monitor", L"monitor", true, outputs.TakeJustConnected(L"monitor", 10'400)) == DefaultChange::Choice);
+    // Not chosen, the same is a jump; and 1.5 s after connecting, a choice.
+    outputs.Update({Output(L"headset")}, 20'000);
+    outputs.Update({Output(L"headset"), Output(L"monitor")}, 20'400);
+    CHECK(ClassifyChange(L"monitor", L"", true, outputs.TakeJustConnected(L"monitor", 20'400)) == DefaultChange::Jump);
+    outputs.Update({Output(L"headset")}, 30'000);
+    outputs.Update({Output(L"headset"), Output(L"monitor")}, 31'000);
+    CHECK(ClassifyChange(L"monitor", L"", true, outputs.TakeJustConnected(L"monitor", 32'500)) == DefaultChange::Choice);
+}
+
 TEST(CallsGoBackOnlyAfterTheSameJump) {
     OutputTracker outputs;
     CallsTracker calls;

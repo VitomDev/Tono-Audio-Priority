@@ -48,6 +48,16 @@ private:
     std::map<std::wstring, Connection> connected_;
 };
 
+// What a change of the default output that Tono did not make means.
+enum class DefaultChange {
+    Choice,    // The user, a game or SteamVR picked it: it wins over a waiting decision
+    Jump,      // Windows went to an output that has just connected: Tono decides
+    Fallback,  // The one in use went away: Tono decides
+};
+// `chosen` is the last output picked by hand. It may blink or sleep: Windows
+// going back to it is still that choice, not a jump.
+DefaultChange ClassifyChange(const std::wstring& now, const std::wstring& chosen, bool previousUsable, bool justConnected);
+
 // Remembers where calls were before Windows took them to an output that has
 // just connected, to put them back if Tono undoes that jump. A move at any
 // other time is somebody's choice and forgets it.

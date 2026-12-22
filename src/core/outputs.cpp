@@ -34,6 +34,12 @@ bool OutputTracker::IsJustConnected(const std::wstring& id, uint64_t nowMs) cons
     return it != connected_.end() && nowMs - it->second.at <= kJustConnectedMs;
 }
 
+DefaultChange ClassifyChange(const std::wstring& now, const std::wstring& chosen, bool previousUsable, bool justConnected) {
+    if (!now.empty() && now == chosen) return DefaultChange::Choice;
+    if (justConnected) return DefaultChange::Jump;
+    return previousUsable ? DefaultChange::Choice : DefaultChange::Fallback;
+}
+
 void CallsTracker::Update(const std::wstring& calls, const OutputTracker& outputs, uint64_t nowMs) {
     if (calls == calls_) return;
     if (!outputs.IsJustConnected(calls, nowMs)) {
