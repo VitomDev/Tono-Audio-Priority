@@ -74,7 +74,7 @@ Tono asks you to switch the output off, then on again, and watches:
 
 1. **Windows noticed** → *Automatic*. Nothing else needed (most Bluetooth earbuds and plugged-in headsets).
 2. **Windows did not notice** (common with wireless USB headsets, whose receiver stays plugged in) → Tono offers to download HeadsetControl, then tests again. If HeadsetControl can tell → *HeadsetControl*.
-3. **Nobody noticed** → *Manual*: mark it on or off yourself from the tray menu.
+3. **Nobody noticed** → *Manual*: mark it on or off yourself from the tray menu. If the output already had a way of being detected, that one is kept: the test may just have run out of time.
 
 Monitors and virtual devices do not need a test.
 
