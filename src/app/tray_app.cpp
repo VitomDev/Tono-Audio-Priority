@@ -211,8 +211,9 @@ bool TrayApp::RefreshOutputs(bool announceNew) {
     if (firstList && !settings_.devices.empty()) {
         // The first list starts with what the user is using now.
         settings_.configured = true;
+        const std::wstring inUse = DefaultOutput();
         for (size_t i = 0; i < settings_.devices.size(); ++i) {
-            if (settings_.devices[i].id == currentDefault_) MoveEntry(settings_.devices, i, 0);
+            if (settings_.devices[i].id == inUse) MoveEntry(settings_.devices, i, 0);
         }
     } else if (announceNew && !added.empty()) {
         highlight_ = added.back();
