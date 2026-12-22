@@ -24,6 +24,7 @@ constexpr UINT_PTR kDecideTimer = 1;
 constexpr UINT_PTR kTestTimer = 2;
 constexpr UINT_PTR kReadyTimer = 3;
 constexpr UINT_PTR kSettledTimer = 4;
+constexpr UINT_PTR kAwayTimer = 5;
 
 // Bluetooth and monitors going to sleep flicker; this lets them settle.
 constexpr UINT kSettleMs = 2500;
@@ -132,6 +133,7 @@ bool TrayApp::Initialize(HINSTANCE instance, bool startedAtSignIn) {
     };
     panel_.onMove = [this](size_t from, size_t to) {
         MoveEntry(settings_.devices, from, to);
+        chosen_.Forget();  // The new order is what the user wants now
         Save();
         RefreshPanel();
         ScheduleDecision(500);
@@ -139,6 +141,7 @@ bool TrayApp::Initialize(HINSTANCE instance, bool startedAtSignIn) {
     panel_.onToggle = [this](size_t index) {
         if (index >= settings_.devices.size()) return;
         settings_.devices[index].enabled = !settings_.devices[index].enabled;
+        chosen_.Forget();
         Save();
         RefreshPanel();
         ScheduleDecision(500);
@@ -221,6 +224,7 @@ bool TrayApp::RefreshOutputs(bool announceNew, bool settled) {
         if (DefaultOutput() != intended_) changed = true;
         listEmptied_ = false;
     }
+    WatchChosen();
     const std::vector<DeviceEntry> before = settings_.devices;
     const bool firstList = !settings_.configured;
     const auto [added, unsure] = MergeEndpoints(settings_.devices, endpoints_, settled);
@@ -242,6 +246,16 @@ bool TrayApp::RefreshOutputs(bool announceNew, bool settled) {
     UpdateTray();
     RefreshPanel();
     return changed;
+}
+
+void TrayApp::WatchChosen() {
+    const EndpointInfo* endpoint = FindEndpoint(chosen_.Id());
+    const bool away = !chosen_.Id().empty() && !(endpoint && endpoint->active);
+    if (!away) chosen_.Seen();
+    if (away == watchingChosen_) return;
+    watchingChosen_ = away;
+    if (away) SetTimer(window_, kAwayTimer, 60000, nullptr);
+    else KillTimer(window_, kAwayTimer);
 }
 
 HeadsetState TrayApp::HeadsetStateOf(const DeviceEntry& entry) const {
@@ -304,7 +318,7 @@ void TrayApp::Decide() {
     calls_.Forget();
     jumpedTo_.clear();
     // The list rules again over a choice that could have been kept.
-    if (chosen_ != choice.id && IsOutputActive(chosen_)) chosen_.clear();
+    if (chosen_.Id() != choice.id && IsOutputActive(chosen_.Id())) chosen_.Forget();
     // Also when Windows' own fallback happened to be the right one: the user
     // still wants to know where the sound went.
     if (choice.id != intended_) {
@@ -347,7 +361,7 @@ void TrayApp::OnDefaultChanged() {
     const std::wstring now = DefaultOutput();
     if (now == currentDefault_) {
         // The chosen one blinked so fast that nothing else was noticed.
-        if (!now.empty() && now == chosen_ && outputs_.TakeJustConnected(now, tick)) {
+        if (!now.empty() && now == chosen_.Id() && outputs_.TakeJustConnected(now, tick)) {
             KillTimer(window_, kDecideTimer);
             outputs_.Settle();
         }
@@ -356,7 +370,7 @@ void TrayApp::OnDefaultChanged() {
     const std::wstring previous = currentDefault_;
     currentDefault_ = now;
     // Not Tono: its own switches are already in currentDefault_.
-    if (!previous.empty() || now == chosen_) {
+    if (!previous.empty() || now == chosen_.Id()) {
         // Someone else picked an output: the user, a game, SteamVR. If the one
         // in use is still fine, that choice wins over a decision still waiting.
         // If it went away, Windows only fell back to something, and if the new
@@ -368,14 +382,14 @@ void TrayApp::OnDefaultChanged() {
             if (candidate.id == previous) entry = &candidate;
         }
         const bool usable = IsOutputActive(previous) && (!entry || AvailabilityOf(*entry) != Availability::No);
-        const DefaultChange change = ClassifyChange(now, chosen_, usable, jumped);
+        const DefaultChange change = ClassifyChange(now, chosen_.Id(), usable, jumped);
         if (change == DefaultChange::Choice) {
             KillTimer(window_, kDecideTimer);
             outputs_.Settle();
             calls_.Forget();
             jumpedTo_.clear();
             intended_ = now;
-            chosen_ = now;
+            chosen_.Pick(now);
         } else if (change == DefaultChange::Jump) {
             jumpedTo_ = now;
             ScheduleDecision(kSettleMs);
@@ -574,6 +588,7 @@ void TrayApp::ShowItemMenu(size_t index, POINT point) {
         case kItemBottom: MoveEntry(settings_.devices, index, settings_.devices.size() - 1); break;
         case kItemForget: settings_.devices.erase(settings_.devices.begin() + static_cast<std::ptrdiff_t>(index)); break;
     }
+    if (command == kItemTop || command == kItemBottom || command == kItemForget) chosen_.Forget();
     Save();
     UpdatePolling();
     RefreshPanel();
@@ -860,6 +875,7 @@ void TrayApp::Exit() {
     KillTimer(window_, kTestTimer);
     KillTimer(window_, kReadyTimer);
     KillTimer(window_, kSettledTimer);
+    KillTimer(window_, kAwayTimer);
     watcher_.Stop();
     poller_.Stop();
     vitool_tray::NotifyIcon(NIM_DELETE, &icon_);
@@ -920,6 +936,10 @@ LRESULT TrayApp::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam) {
             } else if (wParam == kSettledTimer) {
                 KillTimer(window_, kSettledTimer);
                 if (RefreshOutputs(ready_, true)) ScheduleDecision(500);
+            } else if (wParam == kAwayTimer) {
+                LASTINPUTINFO input{sizeof(input)};
+                if (GetLastInputInfo(&input)) chosen_.MinuteAway(static_cast<DWORD>(GetTickCount64()) - input.dwTime < 60000);
+                WatchChosen();
             } else if (wParam == kTestTimer) {
                 TestTick();
             } else if (wParam == kReadyTimer) {

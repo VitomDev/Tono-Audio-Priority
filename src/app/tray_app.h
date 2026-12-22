@@ -50,6 +50,8 @@ private:
     // True when an output turned on or off since the last time. `settled`: no
     // more changes are arriving, so what was unclear has to be resolved.
     bool RefreshOutputs(bool announceNew, bool settled = false);
+    // Counts how long the chosen output has been away, only while it is.
+    void WatchChosen();
     const EndpointInfo* FindEndpoint(const std::wstring& id) const;
     DeviceEntry* FindEntry(const std::wstring& id);
     HeadsetState HeadsetStateOf(const DeviceEntry& entry) const;
@@ -110,7 +112,8 @@ private:
     std::wstring intended_;
     // The output the user picked by hand. It may blink or sleep: when Windows
     // goes back to it, that is still the user's choice.
-    std::wstring chosen_;
+    ChosenOutput chosen_;
+    bool watchingChosen_ = false;  // It is away: a timer counts the minutes
     std::wstring jumpedTo_;   // Where Windows took the sound on its own
     std::wstring highlight_;  // A new output waiting to be placed
 

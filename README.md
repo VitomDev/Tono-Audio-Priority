@@ -20,7 +20,7 @@ Windows only switches when the output in use disappears, and then to whatever it
 - ✋ **Manual mode** for anything that cannot be detected: mark it on or off from the tray menu
 - 🧪 **Test each output**: turn it off and on while Tono watches, and it tells you how it can be detected
 - 🚫 **Never use an output**: switch it off in the list (handy for virtual devices)
-- 🙋 **Your choice wins**: if you, a game or SteamVR pick another output, Tono leaves it until the next device connects or disconnects
+- 🙋 **Your choice wins**: if you, a game or SteamVR pick another output, Tono leaves it until another output connects or disconnects. If the one you picked blinks or goes to sleep, it is still your pick when Windows goes back to it; Tono forgets it after 5 minutes of you using the PC without it, or when you change the order of the list, switch an output on or off in it or remove one
 - ⏸️ **Pause** from the panel or the tray menu
 - 💬 **Small notifications** next to the clock when Tono switches output, with the reason (*JBL Tune Buds 2 is off*), and when it pauses. They never take focus and stay away during full-screen games and Do not disturb
 - 🆕 **New outputs** are added at the end of the list and Tono tells you, so you can put them where you want

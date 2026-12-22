@@ -58,6 +58,35 @@ enum class DefaultChange {
 // going back to it is still that choice, not a jump.
 DefaultChange ClassifyChange(const std::wstring& now, const std::wstring& chosen, bool previousUsable, bool justConnected);
 
+// The last output picked by hand. It is kept while that output blinks or
+// sleeps, and forgotten once the user has gone on without it for a while.
+class ChosenOutput {
+public:
+    static constexpr int kForgetMinutes = 5;
+
+    const std::wstring& Id() const { return id_; }
+
+    void Pick(const std::wstring& id) {
+        id_ = id;
+        minutesAway_ = 0;
+    }
+
+    void Forget() { Pick(L""); }
+
+    // It is around: whatever time it was away no longer counts.
+    void Seen() { minutesAway_ = 0; }
+
+    // Call it for every minute the output is away. Minutes with nobody at the
+    // PC do not count: then the output is asleep like everything else.
+    void MinuteAway(bool userActive) {
+        if (userActive && ++minutesAway_ >= kForgetMinutes) Forget();
+    }
+
+private:
+    std::wstring id_;
+    int minutesAway_ = 0;
+};
+
 // Remembers where calls were before Windows took them to an output that has
 // just connected, to put them back if Tono undoes that jump. A move at any
 // other time is somebody's choice and forgets it.

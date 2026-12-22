@@ -194,6 +194,38 @@ TEST(GoingBackIsAChoiceToo) {
     CHECK(ClassifyChange(L"monitor", chosen, false, false) == DefaultChange::Fallback);
 }
 
+TEST(TheChoiceIsForgottenOnlyWhenTheUserMovesOn) {
+    const auto away = [](ChosenOutput& chosen, int minutes, bool userActive) {
+        for (int i = 0; i < minutes; ++i) chosen.MinuteAway(userActive);
+    };
+    // When it comes back and Windows goes to it.
+    const auto back = [](const ChosenOutput& chosen) { return ClassifyChange(L"earbuds", chosen.Id(), true, true); };
+    ChosenOutput chosen;
+
+    // Unplugged, and four hours of work on another output.
+    chosen.Pick(L"earbuds");
+    away(chosen, 4 * 60, true);
+    CHECK(back(chosen) == DefaultChange::Jump);
+
+    // Eight hours asleep, with the last minute before and the first one after.
+    chosen.Pick(L"earbuds");
+    away(chosen, 1, true);
+    away(chosen, 8 * 60, false);
+    away(chosen, 1, true);
+    CHECK(back(chosen) == DefaultChange::Choice);
+
+    // Short absences do not add up.
+    for (int i = 0; i < 10; ++i) {
+        chosen.Seen();
+        away(chosen, ChosenOutput::kForgetMinutes - 1, true);
+    }
+    CHECK(back(chosen) == DefaultChange::Choice);
+
+    // The list is reordered while it is away.
+    chosen.Forget();
+    CHECK(back(chosen) == DefaultChange::Jump);
+}
+
 TEST(CallsGoBackOnlyAfterTheSameJump) {
     OutputTracker outputs;
     CallsTracker calls;
